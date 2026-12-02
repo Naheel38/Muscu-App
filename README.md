@@ -23,22 +23,26 @@ HTML/CSS/JS vanilla + PWA (manifest + service worker). Les données restent sur 
 - Notes par exo (réglages machine) et par séance, **records** avec badge, **historique**, **courbe de progression**.
 - **Programme modifiable** dans l'app, **export/import** d'une sauvegarde JSON.
 
-## Mettre l'app en ligne gratuitement
+## Mettre l'app en ligne gratuitement (rien que pour toi)
 
-### Option A : GitHub Pages (le dépôt est déjà sur GitHub)
+Tes données (séances, poids, notes) ne quittent jamais le téléphone : en ligne, il n'y a que le code.
+L'app est en plus invisible des moteurs de recherche (`robots.txt`, balise `noindex`, en-tête `X-Robots-Tag`).
 
-1. Sur GitHub, ouvre le dépôt `Muscu-App`. Si le code est sur une autre branche que `main`, fusionne-la dans `main` : bandeau **Compare & pull request**, puis **Create pull request**, puis **Merge pull request**.
-2. Va dans **Settings → Pages**.
-3. Sous **Build and deployment** : *Source* = **Deploy from a branch** ; *Branch* = **main** et dossier **/ (root)** ; clique **Save**.
-4. Attends 1 à 2 minutes et recharge la page : l'adresse s'affiche en haut, du type
-   `https://naheel38.github.io/Muscu-App/`.
+### 1. Passer le dépôt en privé
 
-### Option B : Netlify Drop (sans GitHub)
+Sur GitHub : **Settings → General**, tout en bas **Danger Zone → Change visibility → Make private**, puis confirmer.
 
-1. Télécharge le dépôt en ZIP (**Code → Download ZIP**) et décompresse-le.
+### 2. Héberger sur Netlify (gratuit, même avec un dépôt privé)
+
+1. Sur GitHub, télécharge le dépôt en ZIP (**Code → Download ZIP**) et décompresse-le.
+   (Choisis la branche qui contient l'app dans le menu des branches avant de télécharger.)
 2. Va sur <https://app.netlify.com/drop> et crée un compte gratuit.
 3. Glisse le dossier décompressé (celui qui contient `index.html`) dans la page.
-4. Netlify te donne une adresse en `https://xxxx.netlify.app` (renommable dans *Site configuration*).
+4. Netlify te donne une adresse au hasard, du type `https://bright-otter-4f2a1c.netlify.app`.
+   Garde-la pour toi : personne ne peut la deviner et elle n'apparaît dans aucun moteur de recherche.
+
+Pour une mise à jour : refais un glisser-déposer dans **Deploys** sur la page de ton site Netlify
+(et change le numéro `CACHE` dans `sw.js`).
 
 ## L'ajouter à l'écran d'accueil de l'iPhone
 
