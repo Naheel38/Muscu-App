@@ -8,7 +8,7 @@
   var L = window.MuscuLogic;
   var D = window.MuscuData;
   var STORE_KEY = 'muscu.state.v1';
-  var APP_VERSION = '1.1.0';
+  var APP_VERSION = '1.2.0';
 
   var state = load();
   var ui = { tab: 'seance', progressEx: null, recap: null, chartSel: null };
@@ -1166,8 +1166,23 @@
 
   if (navigator.storage && navigator.storage.persist) { navigator.storage.persist().catch(function () { /* */ }); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // Mise à jour automatique : on vérifie à chaque ouverture / retour dans l'app,
+    // et on recharge dès qu'une nouvelle version a pris le relais.
+    var hadController = !!navigator.serviceWorker.controller, reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloading) { hadController = true; return; }
+      var a = document.activeElement;
+      if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) { toast('Nouvelle version prête : relance l\'app', 5000); return; }
+      reloading = true;
+      location.reload();
+    });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW non enregistré', e); });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        reg.update().catch(function () { /* hors ligne */ });
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') reg.update().catch(function () { /* hors ligne */ });
+        });
+      }).catch(function (e) { console.warn('SW non enregistré', e); });
     });
   }
 

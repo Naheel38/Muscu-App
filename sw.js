@@ -2,7 +2,7 @@
  * Stratégie « stale-while-revalidate » : réponse immédiate depuis le cache,
  * mise à jour en arrière-plan (la nouvelle version s'affiche au lancement suivant).
  * Pensez à changer CACHE quand vous modifiez les fichiers. */
-const CACHE = 'muscu-v2';
+const CACHE = 'muscu-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -19,7 +19,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' : on retélécharge vraiment les fichiers (pas de copie périmée du navigateur)
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -36,7 +41,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(req, { ignoreSearch: true });
-      const network = fetch(req)
+      const network = fetch(req.url, { cache: 'no-cache' })
         .then((res) => { if (res && res.ok) cache.put(req, res.clone()); return res; })
         .catch(() => null);
       if (cached) { event.waitUntil(network); return cached; }

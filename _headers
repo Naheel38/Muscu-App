@@ -1,2 +1,10 @@
 /*
   X-Robots-Tag: noindex, nofollow
+
+# Toujours revérifier ces fichiers pour que les mises à jour arrivent vite
+/sw.js
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
