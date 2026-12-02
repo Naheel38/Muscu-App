@@ -27,11 +27,11 @@ HTML/CSS/JS vanilla + PWA (manifest + service worker). Les données restent sur 
 
 ### Option A : GitHub Pages (le dépôt est déjà sur GitHub)
 
-1. Sur GitHub, ouvre le dépôt `muscu-app`. Si le code est sur une autre branche que `main`, fusionne-la dans `main` : bandeau **Compare & pull request**, puis **Create pull request**, puis **Merge pull request**.
+1. Sur GitHub, ouvre le dépôt `Muscu-App`. Si le code est sur une autre branche que `main`, fusionne-la dans `main` : bandeau **Compare & pull request**, puis **Create pull request**, puis **Merge pull request**.
 2. Va dans **Settings → Pages**.
 3. Sous **Build and deployment** : *Source* = **Deploy from a branch** ; *Branch* = **main** et dossier **/ (root)** ; clique **Save**.
 4. Attends 1 à 2 minutes et recharge la page : l'adresse s'affiche en haut, du type
-   `https://<ton-pseudo-github>.github.io/muscu-app/` (pseudo en minuscules).
+   `https://naheel38.github.io/Muscu-App/`.
 
 ### Option B : Netlify Drop (sans GitHub)
 
