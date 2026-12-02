@@ -6,7 +6,7 @@
   <title>Muscu</title>
   <meta name="description" content="Suivi de musculation hors ligne">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#0a0a0b">
   <meta name="color-scheme" content="dark">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,10 +15,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/oswald.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header id="topbar"><h1 id="title">Muscu</h1></header>
+  <header id="topbar"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M1 13h3v6H1zM28 13h3v6h-3zM5 8h4v16H5zM23 8h4v16h-4zM10 11h2v10h-2zM20 11h2v10h-2zM12 15h8v2h-8z"/></svg><h1 id="title">Muscu</h1></header>
   <main id="view" tabindex="-1"></main>
 
   <div id="timer" class="timer hidden" role="timer" aria-live="polite">

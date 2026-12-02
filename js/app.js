@@ -8,7 +8,7 @@
   var L = window.MuscuLogic;
   var D = window.MuscuData;
   var STORE_KEY = 'muscu.state.v1';
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.1.0';
 
   var state = load();
   var ui = { tab: 'seance', progressEx: null, recap: null, chartSel: null };
@@ -47,6 +47,21 @@
   }
   var kg = L.fmtNum;
   /** Évite les retours à la ligne entre un nombre et son unité (« 40 kg × 8 »). */
+  /** Ligne « Libellé : S1 … · S2 … » affichée en libellé + pastilles. classes[k] = classe de la pastille k. */
+  function linesHtml(text, classes) {
+    var cut = text.indexOf(' : ');
+    if (cut < 0) return '<span class="lbl">' + esc(text) + '</span>';
+    var parts = text.slice(cut + 3).split(' · ');
+    return '<span class="lbl">' + esc(text.slice(0, cut)) + '</span><span class="sep"> : </span><span class="chips">' +
+      parts.map(function (p, k) {
+        return (k ? '<span class="sep"> · </span>' : '') + '<span class="chip ' + ((classes && classes[k]) || '') + '">' + nb(p) + '</span>';
+      }).join('') + '</span>';
+  }
+  function todayHtml(sugg) {
+    return linesHtml(L.todayLine(sugg), sugg.sets.map(function (s) {
+      return s.kneeBlocked ? 'knee' : (s.dir === 'up' ? 'up' : (s.dir === 'down' ? 'down' : ''));
+    }));
+  }
   function nb(text) { return esc(text).replace(/ (kg|×|%)/g, '&nbsp;$1').replace(/× /g, '×&nbsp;').replace(/(S\d) /g, '$1&nbsp;'); }
   function exById(id) { return state.exercises[id]; }
   function exName(id, fallback) { var e = exById(id); return e ? e.name : (fallback || '(exo supprimé)'); }
@@ -336,13 +351,13 @@
       ? 'Dernière séance : <b>' + esc(ns.last.templateName) + '</b>, ' + L.fmtAgo(ns.daysAgo) +
         ' <span class="muted">(' + L.fmtDateShort(ns.last.date) + ')</span>'
       : 'Aucune séance enregistrée pour l\'instant.';
-    h += '<div class="card hero">' +
+    h += '<div class="card hero"><div class="hazard"></div><div class="hero-body">' +
       '<div class="label">Prochaine séance</div>' +
       '<div class="name">' + esc(ns.next.name) + '</div>' +
       '<p class="muted">' + lastTxt + '</p>' +
-      '<p class="small muted">' + ns.next.exerciseIds.map(function (id) { return esc(exName(id)); }).join(' · ') + '</p>' +
-      '<button class="btn primary big block" data-action="start" data-tpl="' + esc(ns.next.id) + '" style="margin-top:12px">Commencer ' + esc(ns.next.name) + '</button>' +
-      '</div>';
+      '<div class="plan">' + ns.next.exerciseIds.map(function (id) { return '<span>' + esc(exName(id)) + '</span>'; }).join('') + '</div>' +
+      '<button class="btn primary big block" data-action="start" data-tpl="' + esc(ns.next.id) + '" style="margin-top:16px">Commencer ' + esc(ns.next.name) + '</button>' +
+      '</div></div>';
     h += '<h3>Ou choisir une autre séance</h3><div class="choice-list">';
     state.sessions.forEach(function (t) {
       if (t.id === ns.next.id) return;
@@ -383,11 +398,12 @@
         return false;
       });
     });
+    var num = 0;
     groups.forEach(function (g) {
-      if (g.length === 1) h += exCard(g[0], g[0] === warmIdx);
+      if (g.length === 1) h += exCard(g[0], g[0] === warmIdx, ++num);
       else {
-        h += '<div class="superset-group"><div class="superset-tag">Superset · repos après les deux</div>';
-        g.forEach(function (i) { h += exCard(i, i === warmIdx); });
+        h += '<div class="superset-group"><div class="superset-tag">⚡ Superset · repos après les deux</div>';
+        g.forEach(function (i) { h += exCard(i, i === warmIdx, ++num); });
         h += '</div>';
       }
     });
@@ -400,24 +416,24 @@
     return h;
   }
 
-  function exCard(i, withWarmup) {
+  function exCard(i, withWarmup, num) {
     var cur = state.current, e = cur.entries[i];
     var ex = exById(e.exId) || { name: '(exo supprimé)' };
     var sugg = L.suggest(state, e.exId, ctxFor(e));
     var rec = L.getRecord(state, e.exId);
     var allDone = e.sets.length && e.sets.every(function (s) { return s.done; });
     var h = '<div class="card ex-card' + (allDone ? ' complete' : '') + '" data-card="' + i + '">';
-    h += '<div class="ex-head"><div class="ex-name">' + esc(ex.name) + '</div>' +
+    h += '<div class="ex-head"><span class="ex-num">' + String(num || i + 1).padStart(2, '0') + '</span><div class="ex-name">' + esc(ex.name) + '</div>' +
       '<button class="icon-btn" data-action="ex-menu" data-e="' + i + '" aria-label="Options">⋯</button></div>';
 
-    var badges = '';
+    var badges = allDone ? '<span class="badge done">✓ Fait</span>' : '';
     if (e.replacedFrom) badges += '<span class="badge warn">Remplace ' + esc(exName(e.replacedFrom)) + ' (cette séance)</span>';
-    if (ex.unilateral) badges += '<span class="badge">Unilatéral · kg par côté · reps du côté faible</span>';
+    if (ex.unilateral) badges += '<span class="badge">Unilatéral · kg/côté · reps côté faible</span>';
     if (isSS(e)) badges += '<span class="badge">Superset</span>';
     if (badges) h += '<div>' + badges + '</div>';
 
-    h += '<div class="ex-lines"><div class="last">' + nb(L.lastLine(state, e.exId)) + '</div>' +
-      '<div class="today" data-today="' + i + '">' + nb(L.todayLine(sugg)) + '</div></div>';
+    h += '<div class="ex-lines"><div class="last">' + linesHtml(L.lastLine(state, e.exId)) + '</div>' +
+      '<div class="today" data-today="' + i + '">' + todayHtml(sugg) + '</div></div>';
 
     if (sugg.isNew && (e.sets[0].w == null)) {
       h += '<div class="notice warn">Nouvel exo : indique ton <b>poids de départ en S1</b>, la S2 sera proposée à ~−10 %.</div>';
@@ -440,8 +456,8 @@
 
     e.sets.forEach(function (s, k) { h += setRow(i, k, e, sugg, rec); });
 
-    h += '<div class="small muted" style="margin-top:10px">Record : ' +
-      (rec ? kg(rec.w) + ' kg × ' + (rec.r == null ? '?' : rec.r) + (rec.date ? ' (' + L.fmtDateShort(rec.date) + ')' : ' (départ)') : '—') + '</div>';
+    h += '<div class="ex-foot">🏆 Record <b>' +
+      (rec ? kg(rec.w) + '&nbsp;kg × ' + (rec.r == null ? '?' : rec.r) + '</b>' + (rec.date ? ' ' + L.fmtDateShort(rec.date) : ' départ') : '—</b>') + '</div>';
 
     if (isSS(e)) {
       var opts = '<option value="">— Seul (pas de superset) —</option>';
@@ -491,7 +507,7 @@
     var e = state.current.entries[i];
     var sugg = L.suggest(state, e.exId, ctxFor(e));
     var t = $view.querySelector('[data-today="' + i + '"]');
-    if (t) t.innerHTML = nb(L.todayLine(sugg));
+    if (t) t.innerHTML = todayHtml(sugg);
     e.sets.forEach(function (s, k) {
       var inp = $view.querySelector('.in-w[data-e="' + i + '"][data-s="' + k + '"]');
       if (inp && s.w == null && document.activeElement !== inp) inp.value = sugg.sets[k] && sugg.sets[k].w != null ? kg(sugg.sets[k].w) : '';
@@ -522,8 +538,8 @@
     });
     if (!waitPartner) startTimer();
     render();
-    if (L.beatsRecord({ w: w, r: r }, rec)) toast('🏆 Nouveau record : ' + kg(w) + ' kg × ' + r + ' !', 3500);
-    else if (waitPartner) toast('Enchaîne avec le superset 💪');
+    if (L.beatsRecord({ w: w, r: r }, rec)) toast('🏆 Nouveau record ! ' + kg(w) + ' kg × ' + r, 3500);
+    else if (waitPartner) toast('⚡ Enchaîne le superset');
   }
 
   // ---------- Récap ----------
@@ -532,8 +548,8 @@
     var w = null;
     state.history.forEach(function (x) { if (x.id === ui.recap.workoutId) w = x; });
     if (!w) { ui.recap = null; return viewHome(); }
-    var h = '<div class="card hero"><div class="label">Séance terminée 💪</div><div class="name">' + esc(w.templateName) + '</div>' +
-      '<p class="muted">' + L.fmtDateLong(w.date) + '</p></div>';
+    var h = '<div class="card hero"><div class="hazard"></div><div class="hero-body"><div class="label">Séance terminée 💪</div><div class="name">' + esc(w.templateName) + '</div>' +
+      '<p class="muted">' + L.fmtDateLong(w.date) + '</p></div></div>';
     h += '<div class="stat"><div><div class="k">Volume total</div><div class="v">' + fmtVol(rc.volume) + '</div></div>';
     if (rc.prevVolume != null) {
       var cls = rc.diff > 0 ? 'up' : (rc.diff < 0 ? 'down' : '');
@@ -547,7 +563,7 @@
     h += '<h3>Records battus</h3>';
     if (rc.records.length) {
       rc.records.forEach(function (r) {
-        h += '<div class="list-item"><span style="font-size:26px">🏆</span><div class="grow"><div class="title">' + esc(exName(r.exId, r.name)) + '</div>' +
+        h += '<div class="list-item pr-row"><span class="trophy">PR</span><div class="grow"><div class="title">' + esc(exName(r.exId, r.name)) + '</div>' +
           '<div class="sub">' + kg(r.set.w) + ' kg × ' + r.set.r + (r.previous ? ' (avant : ' + kg(r.previous.w) + ' kg × ' + (r.previous.r == null ? '?' : r.previous.r) + ')' : '') + '</div></div></div>';
       });
     } else h += '<p class="muted">Pas de record cette fois. La régularité paie !</p>';
@@ -574,8 +590,10 @@
     if (!hist.length) return '<div class="card"><p>Aucune séance enregistrée.</p><p class="muted small">Les séances terminées apparaîtront ici.</p></div>';
     var h = '';
     hist.forEach(function (w) {
-      h += '<button class="list-item" data-action="open-workout" data-id="' + esc(w.id) + '"><div class="grow">' +
-        '<div class="title">' + esc(w.templateName) + ' <span class="muted small">· ' + L.fmtDateLong(w.date) + '</span></div>' +
+      var dp = L.fmtDateShort(w.date).split(' ');
+      h += '<button class="list-item" data-action="open-workout" data-id="' + esc(w.id) + '">' +
+        '<div class="date-block"><div class="d">' + esc(dp[0]) + '</div><div class="m">' + esc(dp[1] || '') + '</div></div><div class="grow">' +
+        '<div class="title">' + esc(w.templateName) + '</div><div class="sub">' + L.fmtDateLong(w.date) + '</div>' +
         '<div class="sub">' + w.entries.length + ' exos · ' + fmtVol(L.workoutVolume(w)) +
         (w.knee != null ? ' · genou ' + w.knee + '/10' : '') + '</div></div><span class="chev">›</span></button>';
     });
@@ -687,7 +705,7 @@
   function viewProgram() {
     var h = '<h2>Séances</h2><p class="muted small">L\'ordre ci-dessous est l\'ordre de rotation.</p>';
     state.sessions.forEach(function (t, ti) {
-      h += '<div class="card"><div class="row"><b style="font-size:20px;flex:1">' + esc(t.name) + '</b>' +
+      h += '<div class="card"><div class="row"><span class="tpl-name">' + esc(t.name) + '</span>' +
         '<button class="icon-btn" data-action="tpl-move" data-t="' + ti + '" data-d="-1" aria-label="Monter">↑</button>' +
         '<button class="icon-btn" data-action="tpl-move" data-t="' + ti + '" data-d="1" aria-label="Descendre">↓</button>' +
         '<button class="icon-btn" data-action="tpl-rename" data-t="' + ti + '" aria-label="Renommer">✎</button>' +

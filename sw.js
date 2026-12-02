@@ -2,11 +2,12 @@
  * Stratégie « stale-while-revalidate » : réponse immédiate depuis le cache,
  * mise à jour en arrière-plan (la nouvelle version s'affiche au lancement suivant).
  * Pensez à changer CACHE quand vous modifiez les fichiers. */
-const CACHE = 'muscu-v1';
+const CACHE = 'muscu-v2';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './fonts/oswald.woff2',
   './js/logic.js',
   './js/data.js',
   './js/app.js',
