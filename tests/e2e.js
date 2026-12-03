@@ -18,6 +18,17 @@ const norm = t => (t || '').replace(/\u00a0/g, ' ');
   page.on('dialog', d => d.accept());
   const shot = async name => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: false }); };
   const step = (msg) => console.log('✔ ' + msg);
+  // Navigation : onglet principal puis sous-onglet éventuel
+  const nav = async (pg, tab, sub) => {
+    await pg.click(`#tabbar button[data-tab="${tab}"]`);
+    if (sub) await pg.click(`[data-action="sub"][data-sub="${sub}"]`);
+  };
+  // Ferme la fenêtre de trophée débloqué si elle apparaît
+  const dismiss = async () => {
+    await page.waitForTimeout(700);
+    if (await page.isVisible('.celebrate')) { await page.click('.celebrate [data-action="close-sheet"]'); return true; }
+    return false;
+  };
   const card = name => page.locator('.ex-card', { has: page.locator('.ex-name', { hasText: new RegExp('^' + name + '$') }) });
 
   await page.goto(URL);
@@ -91,8 +102,9 @@ const norm = t => (t || '').replace(/\u00a0/g, ' ');
   assert.match(recapText, /1re fois/);
   assert.match(recapText, /Pec press/);
   assert.match(recapText, /40 kg × 10/);
+  assert.equal(await dismiss(), true);
   await shot('03-recap');
-  step('Récap : volume, records battus');
+  step('Récap : volume, records battus + trophée débloqué');
   await page.click('button[data-action="close-recap"]');
   assert.match(norm(await page.textContent('.hero .name')), /Lower/);
   assert.match(norm(await page.textContent('.hero')), /Upper.*aujourd'hui/);
@@ -122,6 +134,7 @@ const norm = t => (t || '').replace(/\u00a0/g, ' ');
   await shot('04-remplacement');
   await page.click('button[data-action="finish"]');
   await page.waitForSelector('text=Séance terminée');
+  await dismiss();
   await page.click('button[data-action="close-recap"]');
   const st = await page.evaluate(() => window.__muscu.getState());
   assert.equal(st.history.length, 2);
@@ -142,7 +155,7 @@ const norm = t => (t || '').replace(/\u00a0/g, ' ');
   await page.click('button[data-action="abandon"]');
 
   // --- Programme : ajout d'un exo ---
-  await page.click('#tabbar button[data-tab="programme"]');
+  await nav(page, 'plus', 'programme');
   await page.click('[data-action="tex-add"][data-t="0"]');
   await page.fill('#f-newname', 'Dips');
   await page.click('[data-action="tex-add-new"]');
@@ -154,36 +167,122 @@ const norm = t => (t || '').replace(/\u00a0/g, ' ');
   step('Programme : ajout d’un exo, réordonnancement des séances');
 
   // --- Historique & progrès ---
-  await page.click('#tabbar button[data-tab="historique"]');
+  await nav(page, 'progres', 'historique');
   assert.equal(await page.locator('.list-item').count(), 2);
   await page.locator('.list-item').nth(1).click();
   assert.match(norm(await page.textContent('#sheet')), /Bonnes sensations/);
   await page.click('#sheet [data-action="close-sheet"]');
   step('Historique : liste + détail avec notes');
-  await page.click('#tabbar button[data-tab="progres"]');
+  await nav(page, 'progres', 'exos');
   await page.selectOption('select[data-field="progress-ex"]', 'pec-press');
   assert.match(norm(await page.textContent('#view')), /40 × 10/);
   step('Progrès : record par exo');
 
+  // --- Trophées ---
+  await nav(page, 'progres', 'trophees');
+  assert.match(norm(await page.textContent('.level-card')), /XP au total/);
+  assert.ok(await page.locator('.tro.on').count() >= 2); // 1re séance + 1er record
+  assert.match(norm(await page.textContent('.challenge')), /Défi de la semaine/);
+  await shot('07-trophees');
+  step('Trophées : niveau, défi de la semaine, trophées débloqués');
+
+  // --- Corps : pesée, pas, photos ---
+  await nav(page, 'corps');
+  await page.fill('.in-weigh', '80,4');
+  await page.click('[data-action="weigh-save"]');
+  await dismiss(); // « Sur la balance »
+  assert.equal((await page.evaluate(() => window.__muscu.getState().body.weights))[0].kg, 80.4);
+  await page.fill('.in-steps', '8 421');
+  await page.click('[data-action="steps-save"]');
+  assert.equal(Object.values(await page.evaluate(() => window.__muscu.getState().body.steps))[0], 8421);
+  step('Corps : pesée 80,4 kg et 8 421 pas enregistrés');
+  const png = path.join(require('node:os').tmpdir(), 'muscu-test.png');
+  require('node:fs').writeFileSync(png, Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAMAAAAECAIAAADETxJQAAAAGElEQVR4nGP8z8DAwMDAxMDAwMDAwAAAHgQCAUWlpwsAAAAASUVORK5CYII=', 'base64'));
+  await page.setInputFiles('#photo-file', png);
+  await page.waitForSelector('.photo-grid .ph img[src]');
+  await dismiss(); // « Point de départ »
+  await page.setInputFiles('#photo-file', png);
+  await page.waitForFunction(() => window.__muscu.getState().body.photos.length === 2);
+  await page.waitForSelector('[data-action="cmp-open"]');
+  await page.click('[data-action="cmp-open"]');
+  await page.waitForSelector('#cmp img.before[src]');
+  await page.fill('#cmp-range', '30');
+  await page.dispatchEvent('#cmp-range', 'input');
+  assert.match(await page.getAttribute('#cmp-before', 'style'), /inset\(0(px)? 70%/);
+  await page.click('#sheet [data-action="close-sheet"]');
+  step('Photos de suivi : ajout, avant/après avec curseur');
+  await page.setInputFiles('#inspi-file', png);
+  await page.waitForFunction(() => window.__muscu.getState().body.photos.some(p => p.kind === 'inspi'));
+  await dismiss();
+  await nav(page, 'seance');
+  await page.waitForSelector('.hero.has-photo .hero-photo img[src]');
+  step('Mur de motivation : la photo s’affiche sur l’accueil');
+
+  // --- Nutrition ---
+  await page.route('https://world.openfoodfacts.org/**', route => {
+    const u = route.request().url();
+    const product = { code: '3017620422003', product_name: 'Skyr test', brands: 'Marque', serving_quantity: 150,
+      nutriments: { 'energy-kcal_100g': 60, proteins_100g: 10, carbohydrates_100g: 4, fat_100g: 0.2 } };
+    const body = u.includes('/product/') ? { status: 1, product } : { products: [product] };
+    route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  });
+  await nav(page, 'nutrition');
+  await page.click('[data-action="food-targets"]');
+  await page.fill('[data-tg="age"]', '25');
+  await page.fill('[data-tg="height"]', '180');
+  assert.match(norm(await page.textContent('#tg-result')), /\d{4}\s*kcal/);
+  await page.click('[data-action="tg-ok"]');
+  await page.click('[data-action="food-add"][data-meal="midi"]');
+  await page.fill('#food-q', 'blanc poulet');
+  await page.click('.res-main:has-text("Blanc de poulet cuit")');
+  await page.fill('#qty-g', '200');
+  assert.match(norm(await page.textContent('#qty-preview')), /300\s*kcal/);
+  await page.click('[data-action="qty-ok"]');
+  await dismiss();
+  assert.match(norm(await page.textContent('.food-sum')), /300/);
+  step('Nutrition : objectifs calculés, 200 g de poulet = 300 kcal');
+  await page.click('[data-action="food-add"][data-meal="snack"]');
+  await page.fill('#food-q', 'skyr marque');
+  await page.click('[data-action="food-online"]');
+  await page.waitForSelector('.res-main:has-text("Skyr test")');
+  await page.click('.res-main:has-text("Skyr test")');
+  assert.equal(await page.inputValue('#qty-g'), '150');
+  await page.click('[data-action="qty-ok"]');
+  await page.click('[data-action="food-add"][data-meal="snack"]');
+  await page.click('[data-action="scan-open"]');
+  await page.fill('#scan-manual', '3017620422003');
+  await page.click('[data-action="scan-manual-go"]');
+  await page.waitForSelector('#qty-g');
+  await page.click('[data-action="qty-ok"]');
+  const day = await page.evaluate(() => { const s = window.__muscu.getState(); return Object.values(s.food.log)[0]; });
+  assert.equal(day.length, 3);
+  assert.equal(day.reduce((a, b) => a + b.kcal, 0), 300 + 90 + 90);
+  await shot('08-nutrition');
+  step('Nutrition : recherche Open Food Facts + code-barres (réponses simulées)');
+
   // --- Export ---
-  await page.click('#tabbar button[data-tab="reglages"]');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action="export"]')]);
-  assert.match(dl.suggestedFilename(), /^muscu-sauvegarde-\d{4}-\d{2}-\d{2}\.json$/);
+  await nav(page, 'plus', 'reglages');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action="export-photos"]')]);
+  assert.match(dl.suggestedFilename(), /^muscu-sauvegarde-\d{4}-\d{2}-\d{2}-photos\.json$/);
   const fs = require('node:fs');
   const tmp = path.join(require('node:os').tmpdir(), 'muscu-export.json');
   await dl.saveAs(tmp);
   const exported = JSON.parse(fs.readFileSync(tmp, 'utf8'));
   assert.equal(exported.history.length, 2);
+  assert.equal(exported.photosData.length, 3);
   // Import dans un contexte vierge
   const ctx2 = await browser.newContext({ ...devices['iPhone 13'] });
   const p2 = await ctx2.newPage();
   p2.on('dialog', d => d.accept());
   await p2.goto(URL);
-  await p2.click('#tabbar button[data-tab="reglages"]');
+  await nav(p2, 'plus', 'reglages');
   await p2.setInputFiles('#import-file', tmp);
   await p2.waitForFunction(() => window.__muscu.getState().history.length === 2);
+  await nav(p2, 'corps');
+  await p2.waitForSelector('.photo-grid .ph img[src]');
   await ctx2.close();
-  step('Export JSON puis import sur un « autre téléphone »');
+  step('Export JSON avec photos puis import sur un « autre téléphone »');
 
   // --- Hors connexion ---
   await page.evaluate(() => navigator.serviceWorker.ready);

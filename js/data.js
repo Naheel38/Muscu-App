@@ -60,8 +60,18 @@
   }
 
   function defaultSettings() {
-    return { restSeconds: 120, sound: true, vibrate: true, wakeLock: true };
+    return {
+      restSeconds: 120, sound: true, vibrate: true, wakeLock: true,
+      weeklyGoal: 3, stepsGoal: 10000,
+      profile: { sex: 'h', age: null, height: null, activity: 1.55, goal: 'maintien' },
+      nutrition: { mode: 'auto', kcal: null, prot: null, carbs: null, fat: null }
+    };
   }
+  function defaultBody() { return { weights: [], steps: {}, photos: [] }; }
+  function defaultFood() { return { log: {}, custom: [], favorites: [], recent: [] }; }
+  function defaultGame() { return { seen: null, level: null }; }
+  function obj(x) { return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
+  function arr(x) { return Array.isArray(x) ? x : []; }
 
   function createDefaultState() {
     return {
@@ -71,7 +81,10 @@
       sessions: defaultSessions(),
       history: [],
       current: null,
-      timer: null
+      timer: null,
+      body: defaultBody(),
+      food: defaultFood(),
+      game: defaultGame()
     };
   }
 
@@ -89,6 +102,13 @@
       current: s.current || null,
       timer: s.timer || null
     };
+    var ds = defaultSettings();
+    out.settings.profile = Object.assign(ds.profile, obj(out.settings.profile));
+    out.settings.nutrition = Object.assign(ds.nutrition, obj(out.settings.nutrition));
+    var b = obj(s.body), f = obj(s.food), g = obj(s.game);
+    out.body = { weights: arr(b.weights), steps: obj(b.steps), photos: arr(b.photos) };
+    out.food = { log: obj(f.log), custom: arr(f.custom), favorites: arr(f.favorites), recent: arr(f.recent) };
+    out.game = { seen: Array.isArray(g.seen) ? g.seen : null, level: g.level || null };
     Object.keys(s.exercises).forEach(function (id) {
       var e = s.exercises[id] || {};
       out.exercises[id] = {

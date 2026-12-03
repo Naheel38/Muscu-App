@@ -8,10 +8,12 @@
   var L = window.MuscuLogic;
   var D = window.MuscuData;
   var STORE_KEY = 'muscu.state.v1';
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '2.0.0';
 
   var state = load();
-  var ui = { tab: 'seance', progressEx: null, recap: null, chartSel: null };
+  var ui = { tab: 'seance', sub: { progres: 'trophees', plus: 'programme' }, progressEx: null, recap: null, chartSel: null };
+  // Modules d'interface supplémentaires (nutrition, corps, trophées) : ils s'enregistrent ici.
+  var M = window.Muscu = { views: {}, titles: {}, actions: {}, onInput: [], onChange: [], afterSave: [], homeCards: [], rendered: [], sheetClosed: [] };
 
   var $view = document.getElementById('view');
   var $title = document.getElementById('title');
@@ -32,9 +34,12 @@
     } catch (e) { console.error('Chargement impossible', e); }
     return D.createDefaultState();
   }
+  var afterSaveTimer = null;
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
     catch (e) { toast('⚠️ Sauvegarde impossible : ' + e.message); }
+    clearTimeout(afterSaveTimer);
+    afterSaveTimer = setTimeout(function () { M.afterSave.forEach(function (f) { try { f(); } catch (e) { console.error(e); } }); }, 350);
   }
 
   // =====================================================================
@@ -84,6 +89,7 @@
     $sheet.scrollTop = 0;
   }
   function closeSheet() {
+    if (M.sheetClosed) M.sheetClosed.forEach(function (f) { try { f(); } catch (e) { /* */ } });
     $sheet.classList.add('hidden');
     $backdrop.classList.add('hidden');
     $sheet.innerHTML = '';
@@ -321,22 +327,51 @@
   // =====================================================================
   // Rendu
   // =====================================================================
-  var TITLES = { seance: 'Séance', historique: 'Historique', progres: 'Progrès', programme: 'Programme', reglages: 'Réglages' };
+  var TITLES = { seance: 'Séance', progres: 'Progrès', plus: 'Plus' };
+  // Sous-onglets : [id, libellé]
+  var SUBS = {
+    progres: [['trophees', 'Trophées'], ['exos', 'Exos'], ['historique', 'Historique']],
+    plus: [['programme', 'Programme'], ['reglages', 'Réglages']]
+  };
+  // Anciens noms d'onglets -> onglet + sous-onglet
+  var ALIASES = { historique: ['progres', 'historique'], exos: ['progres', 'exos'], trophees: ['progres', 'trophees'],
+    programme: ['plus', 'programme'], reglages: ['plus', 'reglages'] };
+  function setTab(name, keepScroll) {
+    var al = ALIASES[name];
+    if (al) { ui.tab = al[0]; ui.sub[al[0]] = al[1]; } else ui.tab = name;
+    ui.chartSel = null;
+    closeSheet();
+    render();
+    if (!keepScroll) window.scrollTo(0, 0);
+  }
+  function subTabs(tab) {
+    return '<div class="seg" role="tablist">' + SUBS[tab].map(function (x) {
+      return '<button role="tab" data-action="sub" data-tab="' + tab + '" data-sub="' + x[0] + '"' + (ui.sub[tab] === x[0] ? ' class="active" aria-selected="true"' : '') + '>' + x[1] + '</button>';
+    }).join('') + '</div>';
+  }
   function render() {
     Array.prototype.forEach.call($tabbar.querySelectorAll('button'), function (b) {
       b.classList.toggle('active', b.dataset.tab === ui.tab);
     });
-    var html;
+    var html, title = TITLES[ui.tab] || M.titles[ui.tab] || 'Muscu';
     switch (ui.tab) {
-      case 'historique': html = viewHistory(); break;
-      case 'progres': html = viewProgress(); break;
-      case 'programme': html = viewProgram(); break;
-      case 'reglages': html = viewSettings(); break;
-      default:
+      case 'progres':
+        html = subTabs('progres') + (ui.sub.progres === 'historique' ? viewHistory()
+          : ui.sub.progres === 'exos' ? viewProgress() : (M.views.trophees ? M.views.trophees() : ''));
+        break;
+      case 'plus':
+        html = subTabs('plus') + (ui.sub.plus === 'reglages' ? viewSettings() : viewProgram());
+        break;
+      case 'seance':
         html = state.current ? viewSession() : (ui.recap ? viewRecap() : viewHome());
+        if (state.current) title = state.current.templateName;
+        break;
+      default:
+        html = M.views[ui.tab] ? M.views[ui.tab]() : '';
     }
-    $title.textContent = ui.tab === 'seance' && state.current ? state.current.templateName : TITLES[ui.tab];
+    $title.textContent = title;
     $view.innerHTML = html;
+    M.rendered.forEach(function (f) { try { f(ui.tab); } catch (e) { console.error(e); } });
   }
 
   // ---------- Accueil ----------
@@ -358,6 +393,7 @@
       '<div class="plan">' + ns.next.exerciseIds.map(function (id) { return '<span>' + esc(exName(id)) + '</span>'; }).join('') + '</div>' +
       '<button class="btn primary big block" data-action="start" data-tpl="' + esc(ns.next.id) + '" style="margin-top:16px">Commencer ' + esc(ns.next.name) + '</button>' +
       '</div></div>';
+    M.homeCards.forEach(function (f) { h += f() || ''; });
     h += '<h3>Ou choisir une autre séance</h3><div class="choice-list">';
     state.sessions.forEach(function (t) {
       if (t.id === ns.next.id) return;
@@ -897,9 +933,14 @@
       '<label class="check"><input type="checkbox" data-setting="wakeLock"' + (s.wakeLock ? ' checked' : '') + '> Garder l\'écran allumé pendant la séance</label>' +
       '<button class="btn block" data-action="test-alert">Tester l\'alerte</button>' +
       '<p class="small muted">Sur iPhone : le son ne passe pas si le bouton silencieux est activé, et la vibration n\'est pas disponible.</p></div>';
+    h += '<div class="card"><b>Objectif de la semaine</b><p class="small muted">Nombre de séances par semaine pour garder ta série 🔥.</p>' +
+      '<div class="row" style="margin-top:10px"><button class="btn" data-action="weekly-goal" data-d="-1">−</button>' +
+      '<div style="flex:1;text-align:center;font-family:var(--display);font-size:30px;font-weight:700">' + (s.weeklyGoal || 3) + ' séances</div>' +
+      '<button class="btn" data-action="weekly-goal" data-d="1">+</button></div></div>';
     h += '<div class="card"><b>Sauvegarde</b><p class="small muted">Tes données sont uniquement sur ce téléphone. Exporte régulièrement un fichier (Fichiers, iCloud Drive, Drive, mail…).' +
       (s.lastExport ? ' Dernier export : ' + L.fmtDateLong(s.lastExport) + '.' : ' Aucun export pour l\'instant.') + '</p>' +
       '<div class="stack"><button class="btn primary block" data-action="export">Exporter une sauvegarde (JSON)</button>' +
+      ((state.body.photos || []).length ? '<button class="btn block" data-action="export-photos">Exporter avec les photos (' + state.body.photos.length + ')</button>' : '') +
       '<button class="btn block" data-action="import">Importer une sauvegarde</button></div>' +
       '<input type="file" id="import-file" accept=".json,application/json" class="hidden"></div>';
     h += '<div class="card"><b>Zone dangereuse</b><p class="small muted">Efface tout (historique compris) et remet le programme de départ.</p>' +
@@ -908,9 +949,18 @@
     return h;
   }
 
-  function exportData() {
-    var payload = JSON.stringify(Object.assign({ app: 'muscu', exportedAt: new Date().toISOString() }, state), null, 2);
-    var name = 'muscu-sauvegarde-' + L.todayStr() + '.json';
+  function exportData(withPhotos) {
+    if (withPhotos && window.MuscuPhotos) {
+      toast('Préparation des photos…', 8000);
+      window.MuscuPhotos.exportAll().then(function (photos) { doExport(photos); })
+        .catch(function (e) { alert('Export des photos impossible : ' + e.message); });
+    } else doExport(null);
+  }
+  function doExport(photosData) {
+    var extra = { app: 'muscu', exportedAt: new Date().toISOString() };
+    if (photosData) extra.photosData = photosData;
+    var payload = JSON.stringify(Object.assign(extra, state), null, photosData ? 0 : 2);
+    var name = 'muscu-sauvegarde-' + L.todayStr() + (photosData ? '-photos' : '') + '.json';
     function markDone() { state.settings.lastExport = L.todayStr(); save(); render(); toast('Sauvegarde exportée ✔'); }
     function download() {
       var blob = new Blob([payload], { type: 'application/json' });
@@ -934,10 +984,18 @@
     var reader = new FileReader();
     reader.onload = function () {
       try {
-        var data = D.normalizeState(JSON.parse(reader.result));
-        if (!confirm('Remplacer toutes les données actuelles par cette sauvegarde (' + data.history.length + ' séances) ?')) return;
+        var raw = JSON.parse(reader.result);
+        var data = D.normalizeState(raw);
+        var nPhotos = Array.isArray(raw.photosData) ? raw.photosData.length : 0;
+        if (!confirm('Remplacer toutes les données actuelles par cette sauvegarde (' + data.history.length + ' séances' +
+          (nPhotos ? ', ' + nPhotos + ' photos' : '') + ') ?')) return;
         state = data;
         save();
+        if (nPhotos && window.MuscuPhotos) {
+          window.MuscuPhotos.importAll(raw.photosData).then(function () { render(); toast('Photos importées ✔'); })
+            .catch(function (e) { alert('Import des photos impossible : ' + e.message); });
+        }
+        if (M.onReset) M.onReset();
         runTimer();
         ui.recap = null;
         render();
@@ -955,11 +1013,7 @@
   $tabbar.addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-tab]');
     if (!b) return;
-    ui.tab = b.dataset.tab;
-    ui.chartSel = null;
-    closeSheet();
-    render();
-    window.scrollTo(0, 0);
+    setTab(b.dataset.tab);
   });
 
   document.addEventListener('click', function (ev) {
@@ -969,7 +1023,8 @@
     var cur = state.current;
     var i = d.e != null ? +d.e : null;
     switch (a) {
-      case 'goto': ui.tab = d.tab; render(); break;
+      case 'goto': setTab(d.tab); break;
+      case 'sub': ui.sub[d.tab] = d.sub; ui.chartSel = null; render(); break;
       case 'start': startSession(d.tpl); break;
       case 'toggle-set': toggleSet(i, +d.s); break;
       case 'knee': cur.knee = +d.v; save(); render(); break;
@@ -990,7 +1045,7 @@
         doReplace(i, createExercise(nm));
         break;
       }
-      case 'show-progress': closeSheet(); ui.tab = 'progres'; ui.progressEx = d.ex; ui.chartSel = null; render(); window.scrollTo(0, 0); break;
+      case 'show-progress': ui.progressEx = d.ex; setTab('exos'); break;
       case 'stag-deload': cur.entries[i].deload = true; save(); render(); break;
       case 'undo-deload': cur.entries[i].deload = false; save(); render(); break;
       case 'stag-dismiss': cur.entries[i].stagDismissed = true; save(); render(); break;
@@ -1094,13 +1149,22 @@
         state.settings.restSeconds = Math.min(600, Math.max(15, state.settings.restSeconds + (+d.sec)));
         save(); render(); break;
       case 'test-alert': unlockAudio(); setTimeout(alertEnd, 50); break;
-      case 'export': exportData(); break;
+      case 'export': exportData(false); break;
+      case 'export-photos': exportData(true); break;
+      case 'weekly-goal':
+        state.settings.weeklyGoal = Math.min(7, Math.max(1, (state.settings.weeklyGoal || 3) + (+d.d)));
+        save(); render(); break;
       case 'import': document.getElementById('import-file').click(); break;
       case 'reset':
         if (confirm('Tout effacer ? Historique, programme et réglages seront perdus.') && confirm('Vraiment sûr ? Pense à exporter avant.')) {
-          state = D.createDefaultState(); save(); stopTimer(); ui.recap = null; render(); toast('Application réinitialisée');
+          state = D.createDefaultState(); save(); stopTimer(); ui.recap = null;
+          if (window.MuscuPhotos) window.MuscuPhotos.clear().catch(function () { /* */ });
+          if (M.onReset) M.onReset();
+          render(); toast('Application réinitialisée');
         }
         break;
+      default:
+        if (M.actions[a]) M.actions[a](el, d, ev);
     }
   });
 
@@ -1117,7 +1181,7 @@
       save();
     } else if (t.dataset.field === 'session-notes' && cur) {
       cur.notes = t.value; save();
-    }
+    } else M.onInput.forEach(function (f) { f(t, ev); });
   });
 
   document.addEventListener('change', function (ev) {
@@ -1145,6 +1209,7 @@
       if (t.dataset.setting === 'wakeLock') { if (t.checked) requestWakeLock(); else releaseWakeLock(); }
     }
     else if (t.id === 'import-file' && t.files && t.files[0]) { importFile(t.files[0]); t.value = ''; }
+    else M.onChange.forEach(function (f) { f(t, ev); });
   });
 
   // Sélectionne le contenu d'un champ numérique au toucher : on tape directement la nouvelle valeur.
@@ -1158,11 +1223,23 @@
   // =====================================================================
   // Démarrage
   // =====================================================================
-  if (state.timer && state.timer.endAt < Date.now() - 90000) state.timer = null;
-  if (state.timer && state.timer.endAt < Date.now()) timerAlerted = true; // fini pendant l'absence
-  runTimer();
-  render();
-  if (state.current) requestWakeLock();
+  // API pour les autres modules (state change d'objet à l'import / la réinitialisation : passer par M.state()).
+  Object.assign(M, {
+    state: function () { return state; }, ui: ui, save: save, render: render, setTab: setTab,
+    toast: toast, openSheet: openSheet, closeSheet: closeSheet, esc: esc, nb: nb, kg: kg, fmtVol: fmtVol,
+    $sheet: $sheet, $view: $view
+  });
+
+  // Démarrage une fois tous les scripts chargés (les modules s'enregistrent avant).
+  function boot() {
+    if (state.timer && state.timer.endAt < Date.now() - 90000) state.timer = null;
+    if (state.timer && state.timer.endAt < Date.now()) timerAlerted = true; // fini pendant l'absence
+    runTimer();
+    render();
+    if (state.current) requestWakeLock();
+    if (M.onBoot) M.onBoot();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
 
   if (navigator.storage && navigator.storage.persist) { navigator.storage.persist().catch(function () { /* */ }); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

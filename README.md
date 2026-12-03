@@ -21,7 +21,29 @@ HTML/CSS/JS vanilla + PWA (manifest + service worker). Les données restent sur 
 - **Alerte stagnation** au bout de 3 séances sans progrès : −10 % et remonter, ou changer de variante.
 - **Remplacement d'un exo juste pour une séance**, sans toucher à l'historique de l'exo d'origine.
 - Notes par exo (réglages machine) et par séance, **records** avec badge, **historique**, **courbe de progression**.
-- **Programme modifiable** dans l'app, **export/import** d'une sauvegarde JSON.
+- **Programme modifiable** dans l'app, **export/import** d'une sauvegarde JSON (avec ou sans les photos).
+
+### Motivation (onglet Progrès → Trophées)
+
+- **Niveaux et XP** (Recrue → Légende) : séries, séances, records, pesées, photos, protéines, pas.
+- **Série de semaines** 🔥 : nombre de semaines d'affilée où tu atteins ton objectif de séances (réglable).
+- **Défi de la semaine** qui change chaque lundi, **48 trophées** (régularité, force, volume, corps, nutrition, pas).
+- Tout est recalculé depuis tes données ; une fenêtre de célébration s'affiche à chaque trophée ou niveau gagné.
+
+### Nutrition
+
+- Journal par repas, **compteur kcal** et macros, objectifs calculés (Mifflin-St Jeor) ou saisis à la main.
+- **Base intégrée de 318 aliments et plats** (français, maghrébins, fast-food, sport) qui marche hors connexion.
+- **Recherche Open Food Facts** (produits du commerce) et **scan de code-barres** (caméra, ou code tapé).
+- Favoris, récents, aliments perso, saisie rapide, « reprendre le repas d'hier ».
+- MyFitnessPal n'a pas d'accès ouvert : Open Food Facts est la base libre équivalente pour les produits.
+
+### Corps
+
+- **Pesée** + moyenne sur 7 jours + courbe.
+- **Pas** : saisie, ou collage depuis un raccourci iPhone (l'app explique comment le créer).
+- **Photos de suivi** (stockées sur le téléphone) : caméra avec la silhouette fantôme de la dernière photo, minuteur, **avant / après** avec curseur.
+- **Mur de motivation** : tes photos d'inspiration (bodybuilders, objectif…), l'une d'elles s'affiche sur l'accueil.
 
 ## Mettre l'app en ligne gratuitement (rien que pour toi)
 
@@ -56,6 +78,7 @@ Sur Android (Chrome) : menu **⋮** puis **Ajouter à l'écran d'accueil** (ou *
 ### À savoir
 
 - Sur iPhone, l'app de l'écran d'accueil et l'onglet Safari **ne partagent pas les données**. Utilise toujours l'icône.
+- Les photos restent sur le téléphone : pour les sauvegarder, utilise « Exporter avec les photos ».
 - **Exporte une sauvegarde régulièrement** (Réglages → Exporter) et range-la dans Fichiers ou iCloud Drive. Pour changer de téléphone : Exporter sur l'ancien, puis Importer sur le nouveau.
 - Sur iPhone, le bip de fin de repos est coupé par le mode silencieux, et iOS ne permet pas la vibration depuis une web app. Si l'écran est verrouillé, l'alerte sonne au retour dans l'app. L'option « Garder l'écran allumé » évite ce cas.
 - **Mises à jour** : après avoir modifié des fichiers, change le numéro de `CACHE` dans `sw.js` (par ex. `muscu-v2`). La nouvelle version s'affiche au 2e lancement de l'app.
@@ -63,7 +86,7 @@ Sur Android (Chrome) : menu **⋮** puis **Ajouter à l'écran d'accueil** (ou *
 ## Tests
 
 ```bash
-node --test tests/                  # logique de progression (16 cas)
+node --test tests/*.test.js         # logique de progression, trophées, nutrition (30 cas)
 python3 -m http.server 8123 &       # puis, avec Playwright installé :
 node tests/e2e.js                   # séance complète dans un navigateur mobile simulé
 ```
@@ -74,8 +97,14 @@ node tests/e2e.js                   # séance complète dans un navigateur mobil
 index.html            page unique
 styles.css            thème sombre, mobile d'abord
 js/logic.js           logique pure : progression, records, stagnation, rotation (testée)
+js/game.js            logique pure : XP, niveaux, séries, défis, trophées (testée)
+js/nutrition.js       logique pure : objectifs, totaux, recherche, Open Food Facts (testée)
+js/foods.js           base d'aliments intégrée
 js/data.js            programme et point de départ, normalisation des sauvegardes
-js/app.js             interface
+js/photos.js          stockage des photos (IndexedDB), compression
+js/app.js             interface principale (séance, historique, programme, réglages)
+js/ui-*.js            onglets Trophées, Corps, Nutrition
+vendor/zxing.min.js   lecteur de code-barres (@zxing/library, Apache-2.0)
 sw.js                 service worker (hors connexion)
 manifest.webmanifest  manifest PWA
 icons/                icônes
